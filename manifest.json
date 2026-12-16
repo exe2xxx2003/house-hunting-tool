@@ -1,0 +1,17 @@
+{
+  "name": "買房決策輔助系統",
+  "short_name": "買房決策",
+  "description": "個人買房房源聚合、車位單價拆算、高架50m排除與財務決策輔助系統",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230f172a'/%3E%3Cpath d='M64 24L20 60h14v44h24V76h12v28h24V60h14L64 24z' fill='%2338bdf8'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
