@@ -228,27 +228,25 @@
     }
     leafletMap = L.map('mapContainer').setView([25.052, 121.472], 12);
 
-    // 使用不封鎖本機 file:// 的免費圖磚來源，並提供底圖切換（含國土測繪中心臺灣通用電子地圖）
-    const cartoVoyager = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 19
-    });
+    // 預設使用內政部國土測繪中心臺灣通用電子地圖（免 API Key、支援本機與 HTTPS、繁中街名最完整）
     const twNlscEmap = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', {
-      attribution: '&copy; 內政部國土測繪中心',
+      attribution: '&copy; 內政部國土測繪中心 (NLSC)',
       maxZoom: 19
     });
-    const cartoLight = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      subdomains: 'abcd',
+    const esriStreet = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      attribution: '&copy; Esri',
+      maxZoom: 19
+    });
+    const twNlscPhoto = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+      attribution: '&copy; 內政部國土測繪中心正射影像',
       maxZoom: 19
     });
 
-    cartoVoyager.addTo(leafletMap);
+    twNlscEmap.addTo(leafletMap);
     L.control.layers({
-      'Carto 清晰街道圖': cartoVoyager,
       '臺灣通用電子地圖 (NLSC)': twNlscEmap,
-      'Carto 淺色底圖': cartoLight
+      'Esri 世界街道圖': esriStreet,
+      '臺灣衛星正射影像': twNlscPhoto
     }, null, { position: 'topright' }).addTo(leafletMap);
 
     highwayLayer = L.layerGroup().addTo(leafletMap);
