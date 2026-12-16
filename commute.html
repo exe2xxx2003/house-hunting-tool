@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>通勤時間試算器 — 買房決策小工具 A</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+  <header class="bg-slate-900 text-white shadow">
+    <div class="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="text-xl">🚇</span>
+        <div>
+          <h1 class="text-base font-bold">通勤時間試算器（小工具 A）</h1>
+          <p class="text-xs text-slate-300">平日 08:30 尖峰通勤評估與房源地段分數連動</p>
+        </div>
+      </div>
+      <a href="./index.html" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium border border-slate-700">← 返回房源清單</a>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 py-5 space-y-4">
+    <!-- Linked Property Banner -->
+    <div id="linkedPropCard" class="hidden bg-sky-50 border border-sky-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+      <div class="text-xs">
+        <div class="font-bold text-sky-900 text-sm" id="linkedName">已綁定房源</div>
+        <div class="text-sky-700 mt-0.5" id="linkedSub"></div>
+      </div>
+      <span class="px-2.5 py-1 rounded-full bg-sky-600 text-white text-xs font-semibold shrink-0" id="linkedScore"></span>
+    </div>
+
+    <!-- Calculator Form -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-bold text-slate-600 mb-1">起點地址／社區名稱</label>
+          <input id="originLabel" type="text" placeholder="例如：新北市三重區重新路四段（冠德天漾）"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">起點緯度 (lat)</label>
+          <input id="originLat" type="number" step="0.000001" value="25.0586" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">起點經度 (lng)</label>
+          <input id="originLng" type="number" step="0.000001" value="121.4875" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+
+      <div class="border-t border-slate-100 pt-4 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">常用終點（來自系統 Config）</label>
+          <select id="destPreset" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-500 mb-1">終點緯度 (lat)</label>
+            <input id="destLat" type="number" step="0.000001" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-500 mb-1">終點經度 (lng)</label>
+            <input id="destLng" type="number" step="0.000001" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">交通方式</label>
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <button type="button" data-mode="transit" class="mode-btn py-2 rounded-lg border-2 border-sky-600 bg-sky-50 text-sky-800 font-bold">🚇 大眾運輸</button>
+            <button type="button" data-mode="driving" class="mode-btn py-2 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium">🚗 開車</button>
+            <button type="button" data-mode="scooter" class="mode-btn py-2 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium">🛵 機車</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">尖峰時段設定</label>
+          <input id="departTime" type="text" value="平日早上 08:30 出發" readonly class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600" />
+        </div>
+      </div>
+
+      <button id="btnCalc" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition">
+        ⚡ 計算尖峰通勤時間
+      </button>
+    </section>
+
+    <!-- Results Card -->
+    <section id="resultSection" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-slate-800">📊 試算結果（平日 08:30 尖峰）</h2>
+        <a id="gmapsLink" href="#" target="_blank" class="text-xs text-sky-600 hover:underline font-medium">在 Google Maps 檢視即時路線 ↗</a>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3 text-center">
+        <div class="bg-sky-50 border border-sky-200 rounded-xl p-3">
+          <div class="text-xs text-sky-700">尖峰預估時間</div>
+          <div id="resPeak" class="text-2xl font-extrabold text-sky-900 mt-1">-- 分</div>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <div class="text-xs text-slate-500">無塞車 / 離峰時間</div>
+          <div id="resOffPeak" class="text-2xl font-bold text-slate-800 mt-1">-- 分</div>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <div class="text-xs text-slate-500">預估路程距離</div>
+          <div id="resDist" class="text-2xl font-bold text-slate-800 mt-1">-- km</div>
+        </div>
+      </div>
+
+      <div id="resDetail" class="text-xs text-slate-600 bg-slate-50 rounded-xl p-3 border border-slate-200 leading-relaxed"></div>
+
+      <!-- Save back to property -->
+      <div id="syncBox" class="hidden pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs text-slate-600">
+          點選儲存將回寫 <code class="bg-slate-100 px-1 rounded">Properties.commute_mins</code> 並即時重算地段分數（≤30分得滿分10分）
+        </div>
+        <button id="btnSyncProp" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow">
+          💾 儲存到房源
+        </button>
+      </div>
+      <div id="syncMsg" class="hidden text-xs px-3 py-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200"></div>
+    </section>
+  </main>
+
+  <script src="./js/engine.js"></script>
+  <script>
+    (function () {
+      const { Api, getConfig, haversineDistM, findNearestMrt } = window.HouseEngine;
+      const params = new URLSearchParams(window.location.search);
+      const propId = params.get('prop_id') || '';
+      let currentMode = 'transit';
+      let lastPeakMins = 0;
+
+      document.addEventListener('DOMContentLoaded', async () => {
+        const cfg = getConfig();
+        const destSel = document.getElementById('destPreset');
+        const dests = cfg.commute_destinations || [];
+        destSel.innerHTML = dests.map((d, i) => `<option value="${i}">${d.name}（${d.address}）</option>`).join('')
+          + '<option value="custom">自訂終點座標</option>';
+
+        function applyDestPreset() {
+          const idx = destSel.value;
+          if (idx !== 'custom' && dests[idx]) {
+            document.getElementById('destLat').value = dests[idx].lat;
+            document.getElementById('destLng').value = dests[idx].lng;
+          }
+        }
+        destSel.onchange = applyDestPreset;
+        applyDestPreset();
+
+        if (propId) {
+          const res = await Api.getPropertyDetail(propId);
+          if (res.ok && res.property) {
+            const p = res.property;
+            document.getElementById('linkedPropCard').classList.remove('hidden');
+            document.getElementById('linkedName').textContent = `已連動房源：${p.community_name}（${p.city_district}）`;
+            document.getElementById('linkedSub').textContent = `${p.address_raw || ''}｜目前通勤紀錄：${p.commute_mins || '--'} 分｜${p.mrt_station_nearest || ''}`;
+            document.getElementById('linkedScore').textContent = `目前 ${p.score_total} 分`;
+            document.getElementById('originLabel').value = `${p.community_name}（${p.address_raw || p.city_district}）`;
+            if (p.lat && p.lng) {
+              document.getElementById('originLat').value = p.lat;
+              document.getElementById('originLng').value = p.lng;
+            }
+            document.getElementById('syncBox').classList.remove('hidden');
+          }
+        }
+
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          btn.onclick = () => {
+            currentMode = btn.dataset.mode;
+            document.querySelectorAll('.mode-btn').forEach((b) => {
+              b.className = 'mode-btn py-2 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium';
+            });
+            btn.className = 'mode-btn py-2 rounded-lg border-2 border-sky-600 bg-sky-50 text-sky-800 font-bold';
+          };
+        });
+
+        document.getElementById('btnCalc').onclick = calculateCommute;
+        document.getElementById('btnSyncProp').onclick = async () => {
+          if (!propId || !lastPeakMins) return;
+          const res = await Api.syncCalculator(propId, 'commute', lastPeakMins);
+          const msg = document.getElementById('syncMsg');
+          if (res.ok) {
+            msg.textContent = `✅ 已回寫通勤時間 ${lastPeakMins} 分鐘至房源！更新後綜合評分為 ${res.property.score_total} 分。`;
+            msg.classList.remove('hidden');
+            document.getElementById('linkedScore').textContent = `更新 ${res.property.score_total} 分`;
+          }
+        };
+
+        calculateCommute();
+      });
+
+      function calculateCommute() {
+        const oLat = Number(document.getElementById('originLat').value);
+        const oLng = Number(document.getElementById('originLng').value);
+        const dLat = Number(document.getElementById('destLat').value);
+        const dLng = Number(document.getElementById('destLng').value);
+        if (!oLat || !oLng || !dLat || !dLng) return;
+
+        const straightM = haversineDistM(oLat, oLng, dLat, dLng);
+        const roadKm = Number(((straightM * 1.28) / 1000).toFixed(1));
+        const originMrt = findNearestMrt(oLat, oLng);
+
+        let offPeak = 0, peak = 0, detailHtml = '';
+        let gmapsMode = 'transit';
+
+        if (currentMode === 'transit') {
+          gmapsMode = 'transit';
+          const walkOrigin = Math.min(18, originMrt.walkMins);
+          const waitAndTransfer = roadKm > 8 ? 9 : 6;
+          const rideMins = Math.round((roadKm / 30) * 60);
+          const walkDest = 6;
+          offPeak = Math.max(12, walkOrigin + rideMins + walkDest + 4);
+          peak = Math.max(15, walkOrigin + waitAndTransfer + Math.round(rideMins * 1.1) + walkDest);
+          const transfers = roadKm > 9 ? '約 1 次轉乘' : '直達或 1 次轉乘';
+          detailHtml = `🚶 步行至最近捷運 <b>${originMrt.station}</b> 約 ${walkOrigin} 分鐘（${originMrt.walkDistM}m）＋ 捷運車程與候車轉乘約 ${peak - walkOrigin - walkDest} 分鐘（${transfers}）＋ 終點步行約 ${walkDest} 分鐘。`;
+        } else if (currentMode === 'driving') {
+          gmapsMode = 'driving';
+          offPeak = Math.max(8, Math.round((roadKm / 34) * 60));
+          peak = Math.max(14, Math.round((roadKm / 18) * 60) + 6); // 台北橋/忠孝橋/重陽橋尖峰壅塞加權
+          detailHtml = `🚗 平日 08:30 雙北跨橋與市區尖峰車速估算約 18 km/h，含停車步行約 +6 分鐘（離峰無塞車約 ${offPeak} 分鐘）。`;
+        } else {
+          gmapsMode = 'two-wheeler';
+          offPeak = Math.max(8, Math.round((roadKm / 32) * 60));
+          peak = Math.max(12, Math.round((roadKm / 24) * 60) + 3);
+          detailHtml = `🛵 機車平日 08:30 尖峰平均時速約 24 km/h（較開車抗塞車，含待轉與停車約 +3 分鐘）。`;
+        }
+
+        lastPeakMins = peak;
+        document.getElementById('resPeak').textContent = `${peak} 分`;
+        document.getElementById('resOffPeak').textContent = `${offPeak} 分`;
+        document.getElementById('resDist').textContent = `${roadKm} km`;
+        document.getElementById('resDetail').innerHTML = detailHtml;
+        document.getElementById('gmapsLink').href = `https://www.google.com/maps/dir/?api=1&origin=${oLat},${oLng}&destination=${dLat},${dLng}&travelmode=${gmapsMode}`;
+        document.getElementById('resultSection').classList.remove('hidden');
+      }
+    })();
+  </script>
+</body>
+</html>
