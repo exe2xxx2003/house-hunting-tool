@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>買房房源聚合與決策輔助系統</title>
+  <link rel="manifest" href="./manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+    #mapContainer { height: calc(100vh - 280px); min-height: 460px; z-index: 1; }
+    .drawer-backdrop { background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(2px); }
+    .leaflet-popup-content { margin: 10px 12px; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Top Navigation -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-sky-500 flex items-center justify-center font-bold text-lg shadow">🏠</div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold leading-tight">買房決策輔助系統</h1>
+          <div class="flex items-center gap-2 text-xs text-slate-300">
+            <span id="modeBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-medium">● 本機展示模式</span>
+            <span class="hidden sm:inline">三重・新莊・板橋・蘆竹・大同大橋頭</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+        <a href="./commute.html" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-medium border border-slate-700 transition">🚇 通勤試算</a>
+        <a href="./renovation.html" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-medium border border-slate-700 transition">🛠️ 裝潢預備金</a>
+        <button id="btnWeeklyPreview" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs sm:text-sm font-medium transition">📨 週報預覽</button>
+        <button id="btnOpenSettings" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs sm:text-sm font-medium transition">⚙️ 設定</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 flex-1 space-y-4">
+
+    <!-- Financial Baseline Bar -->
+    <section id="financeBanner" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm">
+        <div class="text-xs text-slate-500">可用頭期款上限</div>
+        <div id="statDownCap" class="text-lg font-bold text-slate-900 mt-0.5">820 萬</div>
+        <div id="statDownSub" class="text-[11px] text-slate-400">存款 1,000萬 − 預備金 180萬</div>
+      </div>
+      <div class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm">
+        <div class="text-xs text-slate-500">月付綠燈上限 (50%)</div>
+        <div id="statGreenPay" class="text-lg font-bold text-emerald-600 mt-0.5">6.25 萬/月</div>
+        <div id="statYellowPay" class="text-[11px] text-slate-400">黃燈警戒：6.25 ~ 7.50 萬</div>
+      </div>
+      <div class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm">
+        <div class="text-xs text-slate-500">追蹤中物件 / 高架排除</div>
+        <div id="statPropCounts" class="text-lg font-bold text-sky-600 mt-0.5">0 / 0</div>
+        <div class="text-[11px] text-slate-400">50m 國道/快速道路自動過濾</div>
+      </div>
+      <div class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm">
+        <div class="text-xs text-slate-500">本週降價 / 低於實登</div>
+        <div id="statHighlightCounts" class="text-lg font-bold text-rose-600 mt-0.5">0 / 0</div>
+        <div class="text-[11px] text-slate-400">跨平台自動去重比價</div>
+      </div>
+    </section>
+
+    <!-- 1. Quick Import Bar -->
+    <section class="bg-white rounded-xl p-3.5 sm:p-4 border border-slate-200 shadow-sm">
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <div class="flex-1">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">快速貼上房源連結（支援 591／樂居／信義／永慶／好房網，可多筆換行）</label>
+          <textarea id="importUrlInput" rows="1" placeholder="貼上房源網址 https://sale.591.com.tw/... 或直接點右側手動匯入"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none resize-y"></textarea>
+        </div>
+        <div class="flex sm:flex-col justify-end gap-2">
+          <button id="btnQuickImport" class="flex-1 sm:flex-none px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition whitespace-nowrap">
+            ⚡ 解析並匯入
+          </button>
+          <button id="btnManualAdd" class="flex-1 sm:flex-none px-4 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium border border-slate-300 transition whitespace-nowrap">
+            📋 貼上文字 / 手動補欄
+          </button>
+        </div>
+      </div>
+      <div id="importFeedback" class="hidden mt-2.5 text-xs px-3 py-2 rounded-lg"></div>
+    </section>
+
+    <!-- View Switcher & Filters -->
+    <section class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+        <button id="tabListView" class="px-3 py-1.5 rounded-md text-sm font-semibold bg-white text-slate-900 shadow-sm">📋 房源清單</button>
+        <button id="tabMapView" class="px-3 py-1.5 rounded-md text-sm font-semibold text-slate-600 hover:text-slate-900">🗺️ 空間地圖</button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <select id="filterDistrict" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:text-sm bg-white">
+          <option value="全部">全部目標區域</option>
+          <option value="新北市三重區">新北市三重區</option>
+          <option value="新北市新莊區">新北市新莊區</option>
+          <option value="新北市板橋區">新北市板橋區</option>
+          <option value="桃園市蘆竹區">桃園市蘆竹區</option>
+          <option value="台北市大同區">台北市大同區（大橋頭）</option>
+        </select>
+
+        <select id="filterStatus" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:text-sm bg-white">
+          <option value="全部">所有追蹤狀態</option>
+          <option value="新收錄待篩">新收錄待篩</option>
+          <option value="有興趣追蹤">有興趣追蹤</option>
+          <option value="已約看房">已約看房</option>
+          <option value="已現場看">已現場看</option>
+          <option value="出價議價中">出價議價中</option>
+          <option value="已淘汰">已淘汰</option>
+        </select>
+
+        <input id="filterMaxPrice" type="number" placeholder="總價上限(萬)" class="w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:text-sm" />
+
+        <select id="sortSelect" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:text-sm bg-white">
+          <option value="score_desc">排序：綜合評分高→低</option>
+          <option value="price_asc">排序：總價低→高</option>
+          <option value="unit_asc">排序：淨單價低→高</option>
+          <option value="lvr_asc">排序：開價/實登比低→高</option>
+          <option value="newest">排序：最新收錄</option>
+        </select>
+
+        <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none pl-1">
+          <input id="chkIncludeExcluded" type="checkbox" class="rounded border-slate-300 text-sky-600" />
+          顯示已淘汰/高架排除
+        </label>
+      </div>
+    </section>
+
+    <!-- 2. List View -->
+    <section id="listViewSection">
+      <div id="propertyGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+      <div id="emptyState" class="hidden bg-white rounded-xl p-10 text-center border border-slate-200 text-slate-500">
+        目前沒有符合篩選條件的房源，請調整篩選條件或從上方匯入新連結。
+      </div>
+    </section>
+
+    <!-- 3. Map View -->
+    <section id="mapViewSection" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium text-rose-700">
+            <input id="layerHighway" type="checkbox" checked class="rounded text-rose-600" />
+            🔴 國道/快速道路 50m 緩衝帶
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium text-sky-700">
+            <input id="layerMrt" type="checkbox" checked class="rounded text-sky-600" />
+            🔵 捷運站 500m / 800m 生活圈
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium text-purple-700">
+            <input id="layerDaqiaotou" type="checkbox" checked class="rounded text-purple-600" />
+            🟣 大同區大橋頭 1.2km 範圍
+          </label>
+        </div>
+        <div class="flex items-center gap-2 text-slate-500">
+          <span>🟢 ≥80分</span><span>🔵 65-79分</span><span>🟠 &lt;65分</span><span>⚫ 已淘汰</span>
+        </div>
+      </div>
+      <div id="mapContainer"></div>
+    </section>
+  </main>
+
+  <!-- 4. Detail & Viewing Notes Drawer -->
+  <div id="detailDrawer" class="hidden fixed inset-0 z-50 flex justify-end drawer-backdrop">
+    <div class="bg-white w-full max-w-2xl h-full overflow-y-auto shadow-2xl flex flex-col">
+      <div class="sticky top-0 bg-slate-900 text-white px-5 py-4 flex items-center justify-between z-10">
+        <div>
+          <h2 id="drawerTitle" class="text-lg font-bold">物件詳情</h2>
+          <p id="drawerSubtitle" class="text-xs text-slate-300 mt-0.5"></p>
+        </div>
+        <button id="btnCloseDrawer" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-lg">✕</button>
+      </div>
+      <div id="drawerBody" class="p-5 space-y-6 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Semi-Auto Paste / Manual Import Modal -->
+  <div id="manualModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 drawer-backdrop">
+    <div class="bg-white w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl shadow-2xl">
+      <div class="sticky top-0 bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="font-bold text-base">📋 半自動貼上網頁文字 / 手動補欄匯入</h3>
+        <button id="btnCloseManual" class="text-slate-300 hover:text-white text-lg">✕</button>
+      </div>
+      <div class="p-5 space-y-4 text-sm">
+        <div id="manualAlert" class="hidden bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 text-xs"></div>
+
+        <!-- Smart Paste Area -->
+        <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-sky-900">步驟 1：貼上 591 / 樂居 / 房仲網頁文字（自動擷取價格、坪數、樓層、屋齡）</label>
+            <button id="btnParseText" type="button" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">✨ 自動填入下方</button>
+          </div>
+          <textarea id="pasteRawText" rows="3" placeholder="例如：新北市三重區 冠德天漾 2380萬 權狀43.2坪 主建物22.8坪 附屬建物2.6坪 3房2廳2衛 10F/19F 屋齡8年 坡道平面車位"
+            class="w-full rounded-lg border border-sky-200 px-2.5 py-1.5 text-xs bg-white"></textarea>
+        </div>
+
+        <form id="manualForm" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div class="col-span-2 sm:col-span-3">
+            <label class="block text-xs font-medium text-slate-600 mb-1">原始網址</label>
+            <input name="url" type="url" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" placeholder="https://..." />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">行政區 *</label>
+            <select name="city_district" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              <option value="新北市三重區">新北市三重區</option>
+              <option value="新北市新莊區">新北市新莊區</option>
+              <option value="新北市板橋區">新北市板橋區</option>
+              <option value="桃園市蘆竹區">桃園市蘆竹區</option>
+              <option value="台北市大同區">台北市大同區</option>
+            </select>
+          </div>
+          <div class="col-span-1 sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 mb-1">社區名稱 *</label>
+            <input name="community_name" required type="text" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" placeholder="例如：冠德天漾" />
+          </div>
+          <div class="col-span-2">
+            <label class="block text-xs font-medium text-slate-600 mb-1">地址／路段</label>
+            <input name="address_raw" type="text" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" placeholder="新北市三重區重新路四段" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">物件類型</label>
+            <select name="building_type" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              <option value="電梯大樓">電梯大樓</option>
+              <option value="電梯華廈">電梯華廈</option>
+              <option value="預售屋">預售屋</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">含車位總價 (萬) *</label>
+            <input name="total_price_min" required type="number" step="0.1" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">車位類型</label>
+            <select name="parking_type" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              <option value="坡道平面">坡道平面</option>
+              <option value="坡道機械">坡道機械</option>
+              <option value="倉儲機械">倉儲機械</option>
+              <option value="無車位">無車位</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">車位價 (萬，留空自動估)</label>
+            <input name="parking_price" type="number" step="1" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" placeholder="自動帶入區域行情" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">權狀總坪數 *</label>
+            <input name="total_ping" required type="number" step="0.01" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">主建物坪數 *</label>
+            <input name="main_ping" required type="number" step="0.01" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">附屬建物坪數</label>
+            <input name="sub_ping" type="number" step="0.01" value="2.2" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">車位坪數</label>
+            <input name="parking_ping" type="number" step="0.01" value="9.0" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">格局</label>
+            <input name="layout" type="text" value="3房2廳2衛" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">樓層 / 總樓層</label>
+            <input name="floor_info" type="text" placeholder="8F/15F" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">屋齡 (預售填 -1)</label>
+            <input name="house_age" type="number" step="0.5" value="8" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">緯度 lat (做高架50m檢測)</label>
+            <input name="lat" type="number" step="0.000001" placeholder="25.0586" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">經度 lng</label>
+            <input name="lng" type="number" step="0.000001" placeholder="121.4875" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div class="col-span-2 sm:col-span-3 flex justify-end gap-2 pt-2 border-t border-slate-200">
+            <button type="button" id="btnCancelManual" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50">取消</button>
+            <button type="submit" class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold">確認匯入並檢測去重／高架距離</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Bookmarklet Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 drawer-backdrop">
+    <div class="bg-white w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl shadow-2xl">
+      <div class="sticky top-0 bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="font-bold text-base">⚙️ 系統參數、GAS 連線與書籤小工具</h3>
+        <button id="btnCloseSettings" class="text-slate-300 hover:text-white text-lg">✕</button>
+      </div>
+      <div class="p-5 space-y-5 text-sm">
+        <div class="space-y-2">
+          <label class="block text-xs font-bold text-slate-700">Google Apps Script Web App URL（留空則使用本機展示模式）</label>
+          <input id="cfgGasUrl" type="url" placeholder="https://script.google.com/macros/s/xxxxx/exec"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono" />
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 border-t border-slate-200 pt-4">
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">可動用現金存款 (萬)</label>
+            <input id="cfgCash" type="number" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">個人年薪 (萬)</label>
+            <input id="cfgIncome" type="number" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">預設預備金 (萬)</label>
+            <input id="cfgReserve" type="number" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">房貸年利率 (%)</label>
+            <input id="cfgRate" type="number" step="0.05" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">貸款年限 (年)</label>
+            <input id="cfgYears" type="number" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">銀行核貸成數 (%)</label>
+            <input id="cfgLtv" type="number" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+          </div>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+          <div class="text-xs font-bold text-slate-800">🔖 瀏覽器書籤小工具（一鍵收藏 591 / 樂居 / 信義 / 永慶）</div>
+          <p class="text-xs text-slate-500">將下方按鈕拖曳至瀏覽器書籤列，瀏覽房源網頁時點一下即可帶入網址並自動開啟本系統匯入：</p>
+          <a id="bookmarkletLink" href="#" class="inline-block px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold shadow hover:bg-indigo-500">
+            ➕ 收藏至買房系統
+          </a>
+        </div>
+
+        <div class="flex items-center justify-between pt-3 border-t border-slate-200">
+          <button id="btnResetDemo" type="button" class="text-xs text-rose-600 hover:underline">重置本機示範資料</button>
+          <div class="flex gap-2">
+            <button id="btnCancelSettings" type="button" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600">取消</button>
+            <button id="btnSaveSettings" type="button" class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold">儲存設定</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Weekly Report Preview Modal -->
+  <div id="weeklyModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 drawer-backdrop">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 id="wkTitle" class="font-bold text-base">🏠 本週看房週報</h3>
+          <p id="wkSummary" class="text-xs text-slate-300 mt-1"></p>
+        </div>
+        <button id="btnCloseWeekly" class="text-slate-300 hover:text-white text-lg">✕</button>
+      </div>
+      <div id="wkBody" class="p-4 space-y-2.5 max-h-[60vh] overflow-y-auto bg-slate-50"></div>
+      <div class="p-3 bg-white border-t border-slate-200 flex justify-between items-center">
+        <span class="text-xs text-slate-500">每週四 22:00 自動推播至 LINE</span>
+        <button id="btnSendLineNow" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">立即發送 LINE 推播</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/engine.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
