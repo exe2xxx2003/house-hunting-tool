@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>裝潢與交屋預備金試算器 — 買房決策小工具 B</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+  <header class="bg-slate-900 text-white shadow">
+    <div class="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="text-xl">🛠️</span>
+        <div>
+          <h1 class="text-base font-bold">裝潢與交屋預備金試算器（小工具 B）</h1>
+          <p class="text-xs text-slate-300">交屋現金需求拆解與 1,000 萬存款頭期款連動試算</p>
+        </div>
+      </div>
+      <a href="./index.html" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium border border-slate-700">← 返回房源清單</a>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 py-5 space-y-4">
+    <!-- Linked Property Banner -->
+    <div id="linkedPropCard" class="hidden bg-indigo-50 border border-indigo-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+      <div class="text-xs">
+        <div class="font-bold text-indigo-900 text-sm" id="linkedName">已綁定房源</div>
+        <div class="text-indigo-700 mt-0.5" id="linkedSub"></div>
+      </div>
+      <span class="px-2.5 py-1 rounded-full bg-indigo-600 text-white text-xs font-semibold shrink-0" id="linkedPrice"></span>
+    </div>
+
+    <!-- Form Inputs -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">物件狀態</label>
+          <select id="propStage" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+            <option value="presale">預售屋（客變＋交屋輕裝潢）</option>
+            <option value="new">新成屋（≤ 5 年）</option>
+            <option value="mid" selected>中古屋（6 ~ 15 年）</option>
+            <option value="old">老屋（16 ~ 25 年）</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">室內實坪（坪）</label>
+          <input id="indoorPing" type="number" step="0.1" value="24.0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">物件總價（萬）</label>
+          <input id="totalPrice" type="number" step="10" value="2380" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+
+      <!-- Renovation Tier Slider -->
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold text-slate-700">裝潢工程單價滑桿（萬／實坪）</label>
+          <span id="renoUnitDisplay" class="text-base font-extrabold text-sky-700">6.5 萬/坪</span>
+        </div>
+        <input id="renoPerPing" type="range" min="3.5" max="13" step="0.5" value="6.5" class="w-full accent-sky-600" />
+        <div class="flex justify-between text-[11px] text-slate-500">
+          <span>4~5萬：簡約保護＋系統櫃</span>
+          <span>6~8萬：標準全室設計裝潢</span>
+          <span>9~12萬：水電重拉＋全室翻修</span>
+        </div>
+        <div id="renoTierLabel" class="text-xs font-semibold text-sky-800 pt-1"></div>
+      </div>
+
+      <!-- Fixed & Flexible Add-ons -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+        <div>
+          <label class="block text-xs text-slate-600 mb-1">冷暖變頻空調 (萬)</label>
+          <input id="acCost" type="number" value="25" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-600 mb-1">家具家電包 (萬)</label>
+          <input id="furnCost" type="number" value="35" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-600 mb-1">仲介服務費 (%)</label>
+          <input id="agentPct" type="number" step="0.5" min="0" max="2" value="1.5" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-600 mb-1">契稅與代書規費 (萬)</label>
+          <input id="taxFee" type="number" value="12" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Breakdown & Financial Impact -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <h2 class="text-sm font-bold text-slate-800">💰 交屋前總現金需求拆解</h2>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-200">
+          <div class="text-xs text-slate-500">交易規費稅金</div>
+          <div id="outClosing" class="text-lg font-bold text-slate-900 mt-1">-- 萬</div>
+          <div id="outAgentSub" class="text-[10px] text-slate-400">含仲介費與契稅</div>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-200">
+          <div class="text-xs text-slate-500">基礎工程與裝潢</div>
+          <div id="outReno" class="text-lg font-bold text-slate-900 mt-1">-- 萬</div>
+          <div id="outRenoSub" class="text-[10px] text-slate-400">實坪 × 單價</div>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-200">
+          <div class="text-xs text-slate-500">家電與家具</div>
+          <div id="outAppliance" class="text-lg font-bold text-slate-900 mt-1">-- 萬</div>
+          <div class="text-[10px] text-slate-400">空調＋軟裝家具</div>
+        </div>
+        <div class="bg-amber-50 rounded-xl p-3 border border-amber-300">
+          <div class="text-xs text-amber-800 font-semibold">交屋預備金總計</div>
+          <div id="outTotalReserve" class="text-xl font-extrabold text-amber-900 mt-1">-- 萬</div>
+          <div class="text-[10px] text-amber-700">不含房屋頭期款</div>
+        </div>
+      </div>
+
+      <!-- Contrast vs 1,000萬 Cash Deposit -->
+      <div class="bg-slate-900 text-white rounded-xl p-4 space-y-3">
+        <div class="flex items-center justify-between text-xs text-slate-300">
+          <span>對照個人可動用存款：<b id="cfgCashLabel">1,000 萬</b></span>
+          <span id="cashStatusBadge" class="px-2 py-0.5 rounded-full font-semibold"></span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+          <div class="bg-slate-800 rounded-lg p-3">
+            <div class="text-xs text-slate-400">剩餘可用頭期款</div>
+            <div id="outRemainDown" class="text-xl font-extrabold text-sky-400 mt-0.5">-- 萬</div>
+          </div>
+          <div class="bg-slate-800 rounded-lg p-3">
+            <div class="text-xs text-slate-400">可負擔總價上限 (貸8成)</div>
+            <div id="outMaxPrice80" class="text-xl font-extrabold text-emerald-400 mt-0.5">-- 萬</div>
+          </div>
+          <div class="bg-slate-800 rounded-lg p-3">
+            <div class="text-xs text-slate-400">可負擔總價上限 (貸75成)</div>
+            <div id="outMaxPrice75" class="text-xl font-bold text-amber-300 mt-0.5">-- 萬</div>
+          </div>
+        </div>
+        <div id="propGapInfo" class="text-xs text-slate-300 border-t border-slate-700 pt-2.5"></div>
+      </div>
+
+      <!-- Apply Back to Property -->
+      <div id="syncBox" class="hidden pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs text-slate-600">
+          點選套用將寫回 <code class="bg-slate-100 px-1 rounded">Properties.reno_budget_est</code> 並重算自備總需求與月付比
+        </div>
+        <button id="btnSyncProp" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow">
+          💾 套用至房源
+        </button>
+      </div>
+      <div id="syncMsg" class="hidden text-xs px-3 py-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200"></div>
+    </section>
+  </main>
+
+  <script src="./js/engine.js"></script>
+  <script>
+    (function () {
+      const { Api, getConfig } = window.HouseEngine;
+      const params = new URLSearchParams(window.location.search);
+      const propId = params.get('prop_id') || '';
+      let lastReserveWan = 180;
+
+      const stageDefaults = {
+        presale: { reno: 4.5, agent: 0 },
+        new: { reno: 5.5, agent: 1.5 },
+        mid: { reno: 7.0, agent: 1.5 },
+        old: { reno: 10.5, agent: 1.5 }
+      };
+
+      document.addEventListener('DOMContentLoaded', async () => {
+        if (propId) {
+          const res = await Api.getPropertyDetail(propId);
+          if (res.ok && res.property) {
+            const p = res.property;
+            document.getElementById('linkedPropCard').classList.remove('hidden');
+            document.getElementById('linkedName').textContent = `已連動房源：${p.community_name}（${p.city_district}）`;
+            document.getElementById('linkedSub').textContent = `實坪 ${p.indoor_ping}坪｜屋齡 ${Number(p.house_age) === -1 ? '預售' : p.house_age + '年'}｜目前預備金 ${p.reno_budget_est}萬`;
+            document.getElementById('linkedPrice').textContent = `總價 ${p.total_price_min} 萬`;
+            document.getElementById('indoorPing').value = p.indoor_ping || 24;
+            document.getElementById('totalPrice').value = p.total_price_min || 2300;
+
+            const age = Number(p.house_age);
+            const stage = age === -1 ? 'presale' : age <= 5 ? 'new' : age <= 15 ? 'mid' : 'old';
+            document.getElementById('propStage').value = stage;
+            document.getElementById('renoPerPing').value = stageDefaults[stage].reno;
+            document.getElementById('agentPct').value = stageDefaults[stage].agent;
+            document.getElementById('syncBox').classList.remove('hidden');
+          }
+        }
+
+        document.getElementById('propStage').onchange = (e) => {
+          const def = stageDefaults[e.target.value];
+          if (def) {
+            document.getElementById('renoPerPing').value = def.reno;
+            document.getElementById('agentPct').value = def.agent;
+            recalc();
+          }
+        };
+
+        ['indoorPing', 'totalPrice', 'renoPerPing', 'acCost', 'furnCost', 'agentPct', 'taxFee'].forEach((id) => {
+          document.getElementById(id).addEventListener('input', recalc);
+        });
+
+        document.getElementById('btnSyncProp').onclick = async () => {
+          if (!propId) return;
+          const res = await Api.syncCalculator(propId, 'reno', lastReserveWan);
+          const msg = document.getElementById('syncMsg');
+          if (res.ok) {
+            msg.textContent = `✅ 已套用交屋預備金 ${lastReserveWan} 萬至房源！更新後自備總需求為 ${res.property.est_down_payment} 萬、月付占月薪比 ${res.property.pay_to_income_ratio}%。`;
+            msg.classList.remove('hidden');
+          }
+        };
+
+        recalc();
+      });
+
+      function recalc() {
+        const cfg = getConfig();
+        const cash = Number(cfg.cash_deposit_wan) || 1000;
+        const ltv = Number(cfg.loan_ltv_pct) || 80;
+
+        const ping = Number(document.getElementById('indoorPing').value) || 0;
+        const price = Number(document.getElementById('totalPrice').value) || 0;
+        const perPing = Number(document.getElementById('renoPerPing').value) || 0;
+        const ac = Number(document.getElementById('acCost').value) || 0;
+        const furn = Number(document.getElementById('furnCost').value) || 0;
+        const agentPct = Number(document.getElementById('agentPct').value) || 0;
+        const taxFee = Number(document.getElementById('taxFee').value) || 0;
+
+        document.getElementById('renoUnitDisplay').textContent = `${perPing.toFixed(1)} 萬/坪`;
+        document.getElementById('renoTierLabel').textContent =
+          perPing <= 5.5 ? '等級：簡約保護＋系統櫃（輕裝潢）'
+          : perPing <= 8.5 ? '等級：標準全室設計裝潢'
+          : '等級：中高齡基礎水電重拉＋全室翻修';
+
+        const agentFee = Number((price * (agentPct / 100)).toFixed(1));
+        const closingCost = Number((agentFee + taxFee).toFixed(1));
+        const renoCost = Number((ping * perPing).toFixed(1));
+        const applianceCost = Number((ac + furn).toFixed(1));
+        const totalReserve = Math.round(closingCost + renoCost + applianceCost);
+        lastReserveWan = totalReserve;
+
+        const remainDown = Math.max(0, cash - totalReserve);
+        const maxPrice80 = Math.round(remainDown / 0.2);
+        const maxPrice75 = Math.round(remainDown / 0.25);
+
+        document.getElementById('outClosing').textContent = `${closingCost} 萬`;
+        document.getElementById('outAgentSub').textContent = `仲介 ${agentFee}萬 + 規費 ${taxFee}萬`;
+        document.getElementById('outReno').textContent = `${renoCost} 萬`;
+        document.getElementById('outRenoSub').textContent = `${ping}坪 × ${perPing}萬`;
+        document.getElementById('outAppliance').textContent = `${applianceCost} 萬`;
+        document.getElementById('outTotalReserve').textContent = `${totalReserve} 萬`;
+
+        document.getElementById('cfgCashLabel').textContent = `${cash.toLocaleString()} 萬`;
+        document.getElementById('outRemainDown').textContent = `${remainDown.toLocaleString()} 萬`;
+        document.getElementById('outMaxPrice80').textContent = `${maxPrice80.toLocaleString()} 萬`;
+        document.getElementById('outMaxPrice75').textContent = `${maxPrice75.toLocaleString()} 萬`;
+
+        const downRequired = Math.round(price * (1 - ltv / 100));
+        const totalCashNeed = downRequired + totalReserve;
+        const gap = totalCashNeed - cash;
+
+        const badge = document.getElementById('cashStatusBadge');
+        if (gap <= 0) {
+          badge.className = 'px-2 py-0.5 rounded-full font-semibold bg-emerald-500/20 text-emerald-300';
+          badge.textContent = `✅ 現金充裕（餘裕 ${Math.abs(gap)} 萬）`;
+        } else {
+          badge.className = 'px-2 py-0.5 rounded-full font-semibold bg-rose-500/20 text-rose-300';
+          badge.textContent = `⚠️ 自備款缺口 ${gap} 萬`;
+        }
+
+        document.getElementById('propGapInfo').textContent =
+          `以本案總價 ${price} 萬、核貸 ${ltv}% 計算：需頭期款 ${downRequired} 萬 ＋ 交屋預備金 ${totalReserve} 萬 ＝ 總現金需求 ${totalCashNeed} 萬。`;
+      }
+    })();
+  </script>
+</body>
+</html>
